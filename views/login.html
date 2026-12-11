@@ -49,6 +49,11 @@
         const loginForm = document.getElementById('loginForm');
         const errorModal = document.getElementById('errorModal');
         const errorMessage = document.getElementById('errorMessage');
+
+        if (new URLSearchParams(window.location.search).get('timeout') === '1') {
+            errorMessage.textContent = 'You were automatically logged out after 10 minutes of inactivity. Please log in again.';
+            errorModal.classList.remove('hidden');
+        }
         
         loginForm.addEventListener('submit', async (e) => {
             e.preventDefault();

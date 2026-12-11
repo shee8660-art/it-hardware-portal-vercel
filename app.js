@@ -3,7 +3,7 @@ const path = require('path');
 require('dotenv').config();
 
 const { isDbConfigured, ensureDb } = require('./lib/db');
-const { getSessionUser, clearSessionCookie } = require('./lib/auth');
+const { getSessionUser, setSessionCookie, clearSessionCookie } = require('./lib/auth');
 
 const authRoutes = require('./routes/auth');
 const hardwareRoutes = require('./routes/hardware');
@@ -60,6 +60,9 @@ app.get('/dashboard', async (req, res) => {
   try {
     const user = isDbConfigured() ? await getSessionUser(req) : null;
     if (!user) return res.redirect('/');
+    // Opening/reloading the dashboard is activity: slide the
+    // 10-minute idle expiry forward.
+    setSessionCookie(res, user.id);
   } catch {
     return res.redirect('/');
   }

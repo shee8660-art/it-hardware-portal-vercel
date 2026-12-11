@@ -34,6 +34,14 @@ router.post('/logout', (_req, res) => {
   res.json({ success: true });
 });
 
+// Idle-timeout keepalive: the browser pings this only while the
+// user is actually active (mouse/keyboard/touch), at most once a
+// minute. requireAuth slides the 10-minute session expiry forward.
+// No activity = no ping = automatic logout after 10 minutes.
+router.get('/session/keepalive', requireAuth, (_req, res) => {
+  res.json({ success: true, idleTimeoutMinutes: 10 });
+});
+
 // Get current user
 router.get('/user', async (req, res) => {
   try {

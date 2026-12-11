@@ -29,6 +29,99 @@ async function logout() {
     window.location.href = '/'; 
 }
 
+// ========== SECURITY: 10-MINUTE IDLE AUTO-LOGOUT ==========
+// Whole system: if the user does not use the website for
+// 10 minutes, they are automatically logged out. Activity is
+// mouse, keyboard, click, touch or scroll, in any open tab
+// (shared through localStorage). While active, the browser pings
+// the server at most once a minute to slide the server-side
+// 10-minute session expiry forward. No activity = no ping, so
+// the server session also expires on its own. A warning banner
+// appears 1 minute before logout so work is not lost by surprise.
+const IDLE_TIMEOUT_MS = 10 * 60 * 1000;
+const IDLE_WARNING_MS = 9 * 60 * 1000;
+let lastActivityAt = Date.now();
+let lastActivityStoredAt = 0;
+let lastKeepaliveAt = Date.now();
+let idleWarningShown = false;
+let idleLogoutStarted = false;
+
+function recordActivity() {
+    lastActivityAt = Date.now();
+    idleWarningShown = false;
+    const banner = document.getElementById('idleWarningBanner');
+    if (banner) banner.remove();
+    if (lastActivityAt - lastActivityStoredAt >= 5000) {
+        lastActivityStoredAt = lastActivityAt;
+        try { localStorage.setItem('portalLastActivity', String(lastActivityAt)); } catch (e) {}
+    }
+}
+
+function latestActivityAt() {
+    let latest = lastActivityAt;
+    try {
+        const stored = parseInt(localStorage.getItem('portalLastActivity') || '0', 10);
+        if (stored > latest) latest = stored;
+    } catch (e) {}
+    return latest;
+}
+
+function showIdleWarning(secondsLeft) {
+    let banner = document.getElementById('idleWarningBanner');
+    if (!banner) {
+        banner = document.createElement('div');
+        banner.id = 'idleWarningBanner';
+        banner.className = 'fixed top-4 left-1/2 -translate-x-1/2 z-[9999] bg-red-600 text-white px-6 py-3 rounded-lg shadow-lg flex items-center gap-4';
+        banner.innerHTML = '<span id="idleWarningText"></span>'
+            + '<button type="button" class="bg-white text-red-600 font-semibold px-3 py-1 rounded" onclick="recordActivity()">Stay logged in</button>';
+        document.body.appendChild(banner);
+    }
+    const text = document.getElementById('idleWarningText');
+    if (text) text.textContent = `You will be logged out in ${secondsLeft} seconds due to inactivity.`;
+}
+
+async function idleLogout() {
+    if (idleLogoutStarted) return;
+    idleLogoutStarted = true;
+    try { await fetch('/api/logout', { method: 'POST' }); } catch (e) {}
+    window.location.href = '/?timeout=1';
+}
+
+function checkIdleTimeout() {
+    const idleFor = Date.now() - latestActivityAt();
+    if (idleFor >= IDLE_TIMEOUT_MS) { idleLogout(); return; }
+    if (idleFor >= IDLE_WARNING_MS) {
+        idleWarningShown = true;
+        showIdleWarning(Math.max(1, Math.ceil((IDLE_TIMEOUT_MS - idleFor) / 1000)));
+        return;
+    }
+    if (idleWarningShown) {
+        // Activity in another tab reset the timer.
+        idleWarningShown = false;
+        const banner = document.getElementById('idleWarningBanner');
+        if (banner) banner.remove();
+    }
+    // Active in the last minute: ping the server (at most once a
+    // minute) so its 10-minute session expiry slides forward.
+    if (idleFor < 60 * 1000 && Date.now() - lastKeepaliveAt >= 60 * 1000) {
+        lastKeepaliveAt = Date.now();
+        fetch('/api/session/keepalive').then(res => {
+            if (res.status === 401) idleLogout();
+        }).catch(() => {});
+    }
+}
+
+function startIdleTimeout() {
+    recordActivity();
+    ['mousemove', 'mousedown', 'keydown', 'click', 'touchstart', 'scroll', 'wheel'].forEach(eventName => {
+        document.addEventListener(eventName, recordActivity, { passive: true });
+    });
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) checkIdleTimeout();
+    });
+    setInterval(checkIdleTimeout, 5000);
+}
+
 // ========== MODAL FUNCTIONS ==========
 function closeDetailsModal() { 
     const modal = document.getElementById('detailsModal');
@@ -475,6 +568,7 @@ async function init() {
     console.log('Initializing application...');
     const userLoaded = await loadUserInfo();
     if (userLoaded) {
+        startIdleTimeout();
         await loadBitBranches();
         await loadBranchDropdown();
         await showTab('dashboard');
@@ -499,6 +593,7 @@ window.closeDeployModal = closeDeployModal;
 window.closeEditRequestModal = closeEditRequestModal;
 window.checkPasswordStrength = checkPasswordStrength;
 window.logout = logout;
+window.recordActivity = recordActivity;
 window.toggleNewRequestTrfField = toggleNewRequestTrfField;
 window.toggleBitBranchNameOther = toggleBitBranchNameOther;
 window.refreshDitBranches = refreshDitBranches;

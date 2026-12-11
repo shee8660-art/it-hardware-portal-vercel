@@ -217,7 +217,7 @@ it-hardware-portal-vercel/
 ├── api/index.js                 # Vercel serverless entry point (exports the app)
 ├── lib/
 │   ├── db.js                    # pg Pool (lazy), ensureDb (tables + seeds), logActivity
-│   ├── auth.js                  # signed-cookie sessions (1 hour), requireAuth / requireAdmin
+│   ├── auth.js                  # signed-cookie sessions (10-minute idle timeout), requireAuth / requireAdmin
 │   └── upload.js                # multer memory storage, photo → data URL
 ├── routes/
 │   ├── auth.js                  # POST /api/login, POST /api/logout, GET /api/user, GET /api/stats
@@ -254,10 +254,14 @@ it-hardware-portal-vercel/
   working without a storage service, but photos add to database
   size. For many/large photos, move them to Supabase Storage later
   and store only the URL.
-- **Sessions last 1 hour** and are checked against the database on
-  every request, so a changed role/branch or a deleted account
-  takes effect immediately. Closing the browser does not by
-  itself log you out within the hour; use Logout.
+- **Security: 10-minute idle auto-logout.** If a user does not use
+  the website for 10 minutes, they are automatically logged out
+  (warning banner at 9 minutes). Activity — mouse, keyboard,
+  click, touch, scroll — slides the server-side session expiry
+  forward another 10 minutes, so an active user stays logged in.
+  Sessions are checked against the database on every request, so
+  a changed role/branch or a deleted account takes effect
+  immediately.
 - **Free tiers:** Vercel Hobby and Supabase Free are enough for
   this app. Supabase free projects pause after inactivity — if
   the site suddenly cannot log in, check the Supabase dashboard
