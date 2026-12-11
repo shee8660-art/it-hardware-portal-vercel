@@ -2,11 +2,72 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const { query, queryOne, logActivity } = require('../lib/db');
 const { requireAdmin, requireAuth } = require('../lib/auth');
-const { mergeBranches } = require('../lib/branches');
+const {
+  mergeBranches,
+  isMasterBranch,
+  findBranchConflict,
+  remapAssignedBranches,
+} = require('../lib/branches');
 
 const router = express.Router();
 
 const PASSWORD_SPECIAL = /[!@#$%^&*(),.?":{}|<>]/;
+
+// BIT branch validation: branch name must be chosen from the master
+// list (dropdown, so there is no free-text duplication), branch
+// code is required and kept, and no other BIT user may already
+// have that branch code or branch name. When editing, keeping the
+// user's existing branch name is allowed even if it predates the
+// master list (e.g. Waltermart Tagaytay, WM GENTRI, Store Branch).
+// Returns an error message, or null when the branch is valid.
+async function validateBitBranch(branchCode, branchName, excludeUserId = null, existingUser = null) {
+  const code = String(branchCode || '').trim();
+  const name = String(branchName || '').trim();
+  if (!code || !name) return 'Branch code and branch name are required';
+  const keepingExistingName = existingUser && existingUser.branch_name === name;
+  if (!isMasterBranch(name) && !keepingExistingName) {
+    return 'Select a branch name from the list';
+  }
+  const result = await query(
+    "SELECT id, username, branch_code, branch_name FROM users WHERE role = 'bit'",
+  );
+  const conflict = findBranchConflict(result.rows || [], code, name, excludeUserId);
+  if (conflict) {
+    return `Branch already has a BIT user: ${conflict.branch_code} - ${conflict.branch_name} (${conflict.username}). Choose another branch.`;
+  }
+  return null;
+}
+
+// Requests filed before a BIT user existed use the master branch
+// name as a placeholder branch_code. When the admin creates that
+// BIT user with the real branch code, move those existing rows to
+// the real code so the new BIT user (and any assigned DIT user)
+// sees them. Rows are updated in place — nothing is deleted, and
+// no other branch's data is touched.
+async function migratePlaceholderBranch(masterName, newCode, newName) {
+  if (!isMasterBranch(masterName) || !newCode || newCode === masterName) return;
+  await query(
+    'UPDATE hardware_requests SET branch_code = $1, branch_name = $2 WHERE branch_code = $3 AND branch_name = $3',
+    [newCode, newName, masterName],
+  );
+  await query(
+    'UPDATE hardware_requests SET deployed_branch_code = $1, deployed_branch_name = $2 WHERE deployed_branch_code = $3 AND deployed_branch_name = $3',
+    [newCode, newName, masterName],
+  );
+  await query(
+    'UPDATE deployed_units SET branch_code = $1, branch_name = $2 WHERE branch_code = $3 AND branch_name = $3',
+    [newCode, newName, masterName],
+  );
+  const ditUsers = await query(
+    "SELECT id, assigned_branches FROM users WHERE role = 'dit' AND assigned_branches IS NOT NULL AND assigned_branches <> ''",
+  );
+  for (const ditUser of ditUsers.rows || []) {
+    const remapped = remapAssignedBranches(ditUser.assigned_branches, masterName, newCode, newName);
+    if (remapped) {
+      await query('UPDATE users SET assigned_branches = $1 WHERE id = $2', [remapped, ditUser.id]);
+    }
+  }
+}
 
 // Branch list for any logged-in user (used by the branch dropdowns
 // and the DIT branch picker). The local frontend fetched /api/users
@@ -98,11 +159,21 @@ router.post('/users', requireAdmin, async (req, res) => {
     return res.status(400).json({ success: false, error: 'Password cannot contain special characters' });
   }
   try {
+    const branchCode = String(branch_code || '').trim();
+    const branchName = String(branch_name || '').trim();
+    if (role === 'bit') {
+      const branchError = await validateBitBranch(branchCode, branchName);
+      if (branchError) return res.status(400).json({ success: false, error: branchError });
+    }
+    const assignedBranchesValue = role === 'bit'
+      ? JSON.stringify([{ branch_code: branchCode, branch_name: branchName }])
+      : (assigned_branches || '');
     const result = await query(
       `INSERT INTO users (username, password, role, fullname, email, branch_code, branch_name, district, assigned_branches, wms_id)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
-      [username.toLowerCase(), bcrypt.hashSync(password, 10), role, fullname || '', email || '', branch_code || '', branch_name || '', district || '', assigned_branches || '', wms_id || ''],
+      [username.toLowerCase(), bcrypt.hashSync(password, 10), role, fullname || '', email || '', branchCode, branchName, district || '', assignedBranchesValue, wms_id || ''],
     );
+    if (role === 'bit') await migratePlaceholderBranch(branchName, branchCode, branchName);
     logActivity(req.session.userId, 'CREATE_USER', `Created user: ${username}`);
     res.json({ success: true, id: result.rows[0].id });
   } catch (err) {
@@ -119,8 +190,18 @@ router.put('/users/:id', requireAdmin, async (req, res) => {
     const user = await queryOne('SELECT * FROM users WHERE id = $1', [userId]);
     if (!user) return res.status(404).json({ success: false, error: 'User not found' });
 
+    const branchCode = String(branch_code || '').trim();
+    const branchName = String(branch_name || '').trim();
+    if (role === 'bit') {
+      const branchError = await validateBitBranch(branchCode, branchName, userId, user);
+      if (branchError) return res.status(400).json({ success: false, error: branchError });
+    }
+    const assignedBranchesValue = role === 'bit'
+      ? JSON.stringify([{ branch_code: branchCode, branch_name: branchName }])
+      : (assigned_branches || '');
+
     let sql = 'UPDATE users SET username = $1, role = $2, fullname = $3, email = $4, branch_code = $5, branch_name = $6, district = $7, assigned_branches = $8, wms_id = $9';
-    let params = [username.toLowerCase(), role, fullname || '', email || '', branch_code || '', branch_name || '', district || '', assigned_branches || '', wms_id || ''];
+    let params = [username.toLowerCase(), role, fullname || '', email || '', branchCode, branchName, district || '', assignedBranchesValue, wms_id || ''];
     if (password && password.trim() !== '') {
       if (password.length < 8) {
         return res.status(400).json({ success: false, error: 'Password must be at least 8 characters long' });
@@ -134,6 +215,7 @@ router.put('/users/:id', requireAdmin, async (req, res) => {
     sql += ` WHERE id = $${params.length + 1}`;
     params.push(userId);
     await query(sql, params);
+    if (role === 'bit') await migratePlaceholderBranch(branchName, branchCode, branchName);
     logActivity(req.session.userId, 'UPDATE_USER', `Updated user ID: ${userId}`);
     res.json({ success: true });
   } catch (err) {

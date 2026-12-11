@@ -231,6 +231,51 @@ async function loadBranchDropdown() {
     }
 }
 
+// Create/Edit BIT: branch name is chosen from the master list
+// (dropdown, no free-text duplication). Branch code stays a
+// separate required field. Branches that already have a BIT user
+// are disabled, except the branch of the user being edited.
+async function loadBitBranchNameDropdown(currentBranchName = '') {
+    const branchNameSelect = document.getElementById('bitBranchName');
+    if (!branchNameSelect) return;
+    try {
+        const branches = await loadBitBranches();
+        const masterBranches = branches.filter(branch => branch.master_name);
+        branchNameSelect.innerHTML = '<option value="">-- Select Branch --</option>';
+        // Editing a BIT whose branch name predates the master list
+        // (e.g. Waltermart Tagaytay): keep that name as an option so
+        // saving the edit does not force a rename.
+        if (currentBranchName && !masterBranches.some(branch => branch.master_name === currentBranchName)) {
+            const currentOption = document.createElement('option');
+            currentOption.value = currentBranchName;
+            currentOption.textContent = `${currentBranchName} (current)`;
+            branchNameSelect.appendChild(currentOption);
+        }
+        masterBranches.forEach(branch => {
+            const option = document.createElement('option');
+            option.value = branch.master_name;
+            const isCurrent = currentBranchName === branch.master_name
+                || currentBranchName === branch.branch_name;
+            if (branch.assigned_to && !isCurrent) {
+                option.disabled = true;
+                option.textContent = `${branch.master_name} — already has BIT user (${branch.assigned_to})`;
+            } else {
+                option.textContent = branch.master_name;
+            }
+            branchNameSelect.appendChild(option);
+        });
+        branchNameSelect.value = currentBranchName || '';
+        // Current branch is a master branch under a different name
+        // (e.g. editing Waltermart Tagaytay): select its master name
+        // only if the admin changes it — keep the current name above.
+        if (currentBranchName && branchNameSelect.value !== currentBranchName) {
+            branchNameSelect.value = currentBranchName;
+        }
+    } catch (error) {
+        console.error('Error loading BIT branch names:', error);
+    }
+}
+
 // ========== PASSWORD STRENGTH ==========
 function checkPasswordStrength() {
     const password = document.getElementById('newPassword');
@@ -351,6 +396,7 @@ function openCreateUserModal(role) {
         renderBranchesCheckboxes([]);
     } else if (role === 'bit') {
         document.getElementById('bitFields').classList.remove('hidden');
+        loadBitBranchNameDropdown('');
     }
     
     closeSelectUserTypeModal();
@@ -388,7 +434,7 @@ async function editUser(userId) {
         } else if (user.role === 'bit') {
             document.getElementById('bitFields').classList.remove('hidden');
             document.getElementById('bitBranchCode').value = user.branch_code || '';
-            document.getElementById('bitBranchName').value = user.branch_name || '';
+            await loadBitBranchNameDropdown(user.branch_name || '');
         }
         
         closeSelectUserTypeModal();
