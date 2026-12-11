@@ -113,7 +113,7 @@ function selectBranch(branchCode) {
                                 <button onclick="editRequest(${req.id})" class="text-yellow-600 hover:text-yellow-800"><i class="fas fa-edit"></i> Edit</button>
                             ` : ''}
                             ${showReceivedButton ? `
-                                <button onclick="openReceivedModal(${req.id})" class="btn-received"><i class="fas fa-check-circle"></i> Received</button>
+                                <button onclick="openReceivedModal(${req.id})" class="btn-received"><i class="fas fa-check-circle"></i> Mark as Received</button>
                             ` : ''}
                             ${showDeployButton ? `
                                 <button onclick="openDeployModal(${req.id})" class="btn-deploy"><i class="fas fa-rocket"></i> Deploy</button>
