@@ -232,25 +232,28 @@ async function loadBranchDropdown() {
 }
 
 // Create/Edit BIT: branch name is chosen from the master list
-// (dropdown, no free-text duplication). Branch code stays a
-// separate required field. Branches that already have a BIT user
-// are disabled, except the branch of the user being edited.
+// (dropdown, no free-text duplication), or typed in the text box
+// for a new store that is not on the list yet — new stores open
+// every year. Branch code stays a separate required field.
+// Branches that already have a BIT user are disabled in the
+// dropdown, except the branch of the user being edited.
+function toggleBitBranchNameOther() {
+    const branchNameSelect = document.getElementById('bitBranchName');
+    const otherInput = document.getElementById('bitBranchNameOther');
+    if (!branchNameSelect || !otherInput) return;
+    const showOther = branchNameSelect.value === '__OTHER__';
+    otherInput.classList.toggle('hidden', !showOther);
+    if (showOther) otherInput.focus();
+}
+
 async function loadBitBranchNameDropdown(currentBranchName = '') {
     const branchNameSelect = document.getElementById('bitBranchName');
+    const otherInput = document.getElementById('bitBranchNameOther');
     if (!branchNameSelect) return;
     try {
         const branches = await loadBitBranches();
         const masterBranches = branches.filter(branch => branch.master_name);
         branchNameSelect.innerHTML = '<option value="">-- Select Branch --</option>';
-        // Editing a BIT whose branch name predates the master list
-        // (e.g. Waltermart Tagaytay): keep that name as an option so
-        // saving the edit does not force a rename.
-        if (currentBranchName && !masterBranches.some(branch => branch.master_name === currentBranchName)) {
-            const currentOption = document.createElement('option');
-            currentOption.value = currentBranchName;
-            currentOption.textContent = `${currentBranchName} (current)`;
-            branchNameSelect.appendChild(currentOption);
-        }
         masterBranches.forEach(branch => {
             const option = document.createElement('option');
             option.value = branch.master_name;
@@ -264,13 +267,24 @@ async function loadBitBranchNameDropdown(currentBranchName = '') {
             }
             branchNameSelect.appendChild(option);
         });
-        branchNameSelect.value = currentBranchName || '';
-        // Current branch is a master branch under a different name
-        // (e.g. editing Waltermart Tagaytay): select its master name
-        // only if the admin changes it — keep the current name above.
-        if (currentBranchName && branchNameSelect.value !== currentBranchName) {
-            branchNameSelect.value = currentBranchName;
+        const otherOption = document.createElement('option');
+        otherOption.value = '__OTHER__';
+        otherOption.textContent = 'New store not on the list (type branch name)';
+        branchNameSelect.appendChild(otherOption);
+
+        const isMasterName = masterBranches.some(branch => branch.master_name === currentBranchName);
+        if (currentBranchName && !isMasterName) {
+            // Editing a BIT whose branch name is not on the master
+            // list (a new store typed earlier, or a name that
+            // predates the list like Waltermart Tagaytay): show it
+            // in the text box so saving does not force a rename.
+            branchNameSelect.value = '__OTHER__';
+            if (otherInput) otherInput.value = currentBranchName;
+        } else {
+            branchNameSelect.value = currentBranchName || '';
+            if (otherInput) otherInput.value = '';
         }
+        toggleBitBranchNameOther();
     } catch (error) {
         console.error('Error loading BIT branch names:', error);
     }
@@ -386,6 +400,8 @@ function openCreateUserModal(role) {
     document.getElementById('newEmail').value = '';
     document.getElementById('bitBranchCode').value = '';
     document.getElementById('bitBranchName').value = '';
+    document.getElementById('bitBranchNameOther').value = '';
+    document.getElementById('bitBranchNameOther').classList.add('hidden');
     document.getElementById('ditDistrict').value = '';
     
     document.getElementById('ditFields').classList.add('hidden');
@@ -484,6 +500,7 @@ window.closeEditRequestModal = closeEditRequestModal;
 window.checkPasswordStrength = checkPasswordStrength;
 window.logout = logout;
 window.toggleNewRequestTrfField = toggleNewRequestTrfField;
+window.toggleBitBranchNameOther = toggleBitBranchNameOther;
 window.refreshDitBranches = refreshDitBranches;
 
 // Start the app

@@ -13,21 +13,18 @@ const router = express.Router();
 
 const PASSWORD_SPECIAL = /[!@#$%^&*(),.?":{}|<>]/;
 
-// BIT branch validation: branch name must be chosen from the master
-// list (dropdown, so there is no free-text duplication), branch
-// code is required and kept, and no other BIT user may already
-// have that branch code or branch name. When editing, keeping the
-// user's existing branch name is allowed even if it predates the
-// master list (e.g. Waltermart Tagaytay, WM GENTRI, Store Branch).
+// BIT branch validation: branch name is chosen from the master
+// list dropdown (so there is no free-text duplication), or typed
+// in the text box for a new store that is not on the list yet —
+// new stores open every year. Branch code is required and kept,
+// and no other BIT user may already have that branch code or
+// branch name, whether the name came from the list or was typed.
 // Returns an error message, or null when the branch is valid.
-async function validateBitBranch(branchCode, branchName, excludeUserId = null, existingUser = null) {
+async function validateBitBranch(branchCode, branchName, excludeUserId = null) {
   const code = String(branchCode || '').trim();
   const name = String(branchName || '').trim();
   if (!code || !name) return 'Branch code and branch name are required';
-  const keepingExistingName = existingUser && existingUser.branch_name === name;
-  if (!isMasterBranch(name) && !keepingExistingName) {
-    return 'Select a branch name from the list';
-  }
+  if (name === '__OTHER__') return 'Type the new branch name';
   const result = await query(
     "SELECT id, username, branch_code, branch_name FROM users WHERE role = 'bit'",
   );
@@ -193,7 +190,7 @@ router.put('/users/:id', requireAdmin, async (req, res) => {
     const branchCode = String(branch_code || '').trim();
     const branchName = String(branch_name || '').trim();
     if (role === 'bit') {
-      const branchError = await validateBitBranch(branchCode, branchName, userId, user);
+      const branchError = await validateBitBranch(branchCode, branchName, userId);
       if (branchError) return res.status(400).json({ success: false, error: branchError });
     }
     const assignedBranchesValue = role === 'bit'
