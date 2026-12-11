@@ -208,8 +208,15 @@ router.post('/hardware-requests/:id/deploy', requireAuth, (req, res) => {
   });
 });
 
-// Get deployed units — scoped like requests (BIT: own branch, DIT: assigned, Admin: all).
-// The local version returned every unit to every role.
+// Get deployed units — strictly scoped by role, enforced here on
+// the server (the Deployed panel and deployed reports both use
+// this endpoint):
+//   BIT:   only deployed items that BIT user deployed
+//          (deployed_by is this user). Items another user
+//          (e.g. DIT) deployed are not shown.
+//   DIT:   only deployed items of the branches that DIT handles
+//          (their assigned branches). No assigned branch = none.
+//   Admin: all deployed items.
 router.get('/deployed-units', requireAuth, async (req, res) => {
   try {
     let sql = `
@@ -219,8 +226,8 @@ router.get('/deployed-units', requireAuth, async (req, res) => {
     `;
     let params = [];
     if (req.session.userRole === 'bit') {
-      sql += ' WHERE d.branch_code = $1';
-      params = [req.session.branchCode];
+      sql += ' WHERE d.deployed_by = $1';
+      params = [req.session.userId];
     } else if (req.session.userRole === 'dit') {
       const codes = assignedBranchCodes(req.user);
       if (codes.length === 0) return res.json([]);

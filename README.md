@@ -254,14 +254,19 @@ it-hardware-portal-vercel/
   working without a storage service, but photos add to database
   size. For many/large photos, move them to Supabase Storage later
   and store only the URL.
-- **Security: 10-minute idle auto-logout.** If a user does not use
-  the website for 10 minutes, they are automatically logged out
-  (warning banner at 9 minutes). Activity — mouse, keyboard,
-  click, touch, scroll — slides the server-side session expiry
-  forward another 10 minutes, so an active user stays logged in.
-  Sessions are checked against the database on every request, so
-  a changed role/branch or a deleted account takes effect
-  immediately.
+- **Security: 10-minute idle auto-logout, and refresh logs out.**
+  If a user does not use the website for 10 minutes, they are
+  automatically logged out (warning banner at 9 minutes).
+  Activity — mouse, keyboard, click, touch, scroll — slides the
+  server-side session expiry forward another 10 minutes, so an
+  active user stays logged in. Refreshing the dashboard page
+  also automatically logs the user out. Sessions are checked
+  against the database on every request, so a changed
+  role/branch or a deleted account takes effect immediately.
+- **Deployed panel scoping:** BIT users see only deployed items
+  they deployed; DIT users see only deployed items of the
+  branches they handle; Admin sees all. Enforced server-side in
+  `GET /api/deployed-units`.
 - **Free tiers:** Vercel Hobby and Supabase Free are enough for
   this app. Supabase free projects pause after inactivity — if
   the site suddenly cannot log in, check the Supabase dashboard

@@ -87,6 +87,24 @@ async function idleLogout() {
     window.location.href = '/?timeout=1';
 }
 
+// Security: refreshing the page automatically logs the user out.
+// Only a real reload (F5, Ctrl+R, pull-to-refresh) counts — the
+// normal redirect from login to the dashboard does not.
+function isPageRefresh() {
+    try {
+        const entries = performance.getEntriesByType('navigation');
+        if (entries && entries.length > 0) return entries[0].type === 'reload';
+    } catch (e) {}
+    return false;
+}
+
+async function refreshLogout() {
+    if (idleLogoutStarted) return;
+    idleLogoutStarted = true;
+    try { await fetch('/api/logout', { method: 'POST' }); } catch (e) {}
+    window.location.href = '/?refresh=1';
+}
+
 function checkIdleTimeout() {
     const idleFor = Date.now() - latestActivityAt();
     if (idleFor >= IDLE_TIMEOUT_MS) { idleLogout(); return; }
@@ -489,6 +507,11 @@ function openCreateUserModal(role) {
     document.getElementById('createUserTitle').innerHTML = `<i class="fas fa-user-plus mr-2 text-blue-600"></i>Create ${role.toUpperCase()} User`;
     document.getElementById('newUsername').value = '';
     document.getElementById('newPassword').value = '';
+    // Creating a user: password is required.
+    document.getElementById('newPassword').required = true;
+    document.getElementById('newPassword').placeholder = '';
+    document.getElementById('newPasswordLabel').innerHTML = 'Password <span class="text-red-500">*</span>';
+    document.getElementById('newPasswordHint').textContent = '8+ characters, no special characters';
     document.getElementById('newFullname').value = '';
     document.getElementById('newEmail').value = '';
     document.getElementById('bitBranchCode').value = '';
@@ -528,6 +551,13 @@ async function editUser(userId) {
         document.getElementById('newFullname').value = user.fullname || '';
         document.getElementById('newEmail').value = user.email || '';
         document.getElementById('newPassword').value = '';
+        // Editing a user: admin is NOT required to change the
+        // password. Leave it blank to keep the current password;
+        // only type a new one if they want to change it.
+        document.getElementById('newPassword').required = false;
+        document.getElementById('newPassword').placeholder = 'Leave blank to keep current password';
+        document.getElementById('newPasswordLabel').textContent = 'Password';
+        document.getElementById('newPasswordHint').textContent = 'Leave blank to keep current password. 8+ characters, no special characters if changing.';
         
         document.getElementById('ditFields').classList.add('hidden');
         document.getElementById('bitFields').classList.add('hidden');
@@ -566,6 +596,7 @@ async function refreshDitBranches() {
 // ========== INITIALIZE ==========
 async function init() {
     console.log('Initializing application...');
+    if (isPageRefresh()) { await refreshLogout(); return; }
     const userLoaded = await loadUserInfo();
     if (userLoaded) {
         startIdleTimeout();

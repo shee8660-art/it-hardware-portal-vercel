@@ -54,6 +54,10 @@
             errorMessage.textContent = 'You were automatically logged out after 10 minutes of inactivity. Please log in again.';
             errorModal.classList.remove('hidden');
         }
+        if (new URLSearchParams(window.location.search).get('refresh') === '1') {
+            errorMessage.textContent = 'You were automatically logged out because the page was refreshed. Please log in again.';
+            errorModal.classList.remove('hidden');
+        }
         
         loginForm.addEventListener('submit', async (e) => {
             e.preventDefault();
