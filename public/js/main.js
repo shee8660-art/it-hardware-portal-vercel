@@ -218,7 +218,8 @@ async function loadBranchDropdown() {
         if (branchSelect) {
             branchSelect.innerHTML = '<option value="">-- Select Branch --</option>';
             (Array.isArray(branches) ? branches : []).forEach(branch => {
-                branchSelect.innerHTML += `<option value="${branch.branch_code}|${branch.branch_name}">${branch.branch_code} - ${branch.branch_name}</option>`;
+                const label = branch.branch_code === branch.branch_name ? branch.branch_name : `${branch.branch_code} - ${branch.branch_name}`;
+                branchSelect.innerHTML += `<option value="${branch.branch_code}|${branch.branch_name}">${label}</option>`;
             });
 
             if (!branches || branches.length === 0) {
@@ -291,7 +292,7 @@ function renderBranchesCheckboxes(selectedBranches = []) {
     container.innerHTML = allBitBranches.map(branch => `
         <label class="branch-checkbox">
             <input type="checkbox" value="${branch.branch_code}" data-branch-name="${branch.branch_name}" ${selectedBranches.some(s => s.branch_code === branch.branch_code) ? 'checked' : ''} onchange="updateSelectedCount()">
-            <div><div class="font-semibold">${escapeHtml(branch.branch_code)}</div><div class="text-xs text-gray-500">${escapeHtml(branch.branch_name)}</div><div class="text-xs text-gray-400">Created by: ${escapeHtml(branch.assigned_to)}</div></div>
+            <div><div class="font-semibold">${escapeHtml(branch.branch_name)}</div>${branch.branch_code !== branch.branch_name ? `<div class="text-xs text-gray-500">${escapeHtml(branch.branch_code)}</div>` : ''}<div class="text-xs text-gray-400">${branch.assigned_to ? `BIT: ${escapeHtml(branch.assigned_to)}` : 'No BIT user yet'}</div></div>
         </label>
     `).join('');
     updateSelectedCount();

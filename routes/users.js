@@ -2,6 +2,7 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const { query, queryOne, logActivity } = require('../lib/db');
 const { requireAdmin, requireAuth } = require('../lib/auth');
+const { mergeBranches } = require('../lib/branches');
 
 const router = express.Router();
 
@@ -12,6 +13,10 @@ const PASSWORD_SPECIAL = /[!@#$%^&*(),.?":{}|<>]/;
 // for this, which is admin-only — so BIT/DIT users got a 403 and an
 // empty branch list. This endpoint returns only branch code/name,
 // no user accounts.
+//
+// The list is the master branch list (lib/branches.js) merged with
+// the branches that already have a BIT user, so a branch appears in
+// the dropdown even when no user has been created for it yet.
 router.get('/branches', requireAuth, async (_req, res) => {
   try {
     const result = await query(
@@ -19,10 +24,10 @@ router.get('/branches', requireAuth, async (_req, res) => {
        FROM users WHERE role = 'bit' AND branch_code IS NOT NULL AND branch_code <> ''
        ORDER BY branch_code`,
     );
-    res.json(result.rows || []);
+    res.json(mergeBranches(result.rows || []));
   } catch (err) {
     console.error('Error fetching branches:', err);
-    res.json([]);
+    res.json(mergeBranches([]));
   }
 });
 

@@ -288,7 +288,8 @@ window.openReceivedModal = function(requestId) {
             branchSelect.innerHTML = '<option value="">-- Select Branch --</option>';
             if (ditBranches && ditBranches.length > 0) {
                 ditBranches.forEach(branch => {
-                    branchSelect.innerHTML += `<option value="${branch.branch_code}">${branch.branch_code} - ${branch.branch_name}</option>`;
+                    const label = branch.branch_code === branch.branch_name ? branch.branch_name : `${branch.branch_code} - ${branch.branch_name}`;
+                    branchSelect.innerHTML += `<option value="${branch.branch_code}">${label}</option>`;
                 });
             }
         }
@@ -327,7 +328,8 @@ window.openDeployModal = function(requestId) {
             branchSelect.innerHTML = '<option value="">-- Select Branch --</option>';
             if (ditBranches && ditBranches.length > 0) {
                 ditBranches.forEach(branch => {
-                    branchSelect.innerHTML += `<option value="${branch.branch_code}|${branch.branch_name}">${branch.branch_code} - ${branch.branch_name}</option>`;
+                    const label = branch.branch_code === branch.branch_name ? branch.branch_name : `${branch.branch_code} - ${branch.branch_name}`;
+                    branchSelect.innerHTML += `<option value="${branch.branch_code}|${branch.branch_name}">${label}</option>`;
                 });
             }
             
